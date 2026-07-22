@@ -20,5 +20,14 @@ export function validateAndNormalizeUrl(input: string): string {
 }
 
 function isPrivateIp(hostname: string): boolean {
-	return true;//fornow
+	const parts = hostname.split(".");
+	if (parts.length !== 4) return false;
+	const first = parseInt(parts[0]);
+	if (first === 10) return true;
+	if (first === 172 && parseInt(parts[1]) >= 16 && parseInt(parts[1]) <= 31)
+		return true;
+
+	if (first === 192 && parts[1] === "168") return true;
+	if (first === 169 && parts[1] === "254") return true;
+    return false;
 }
