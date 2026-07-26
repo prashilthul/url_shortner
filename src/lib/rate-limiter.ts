@@ -43,7 +43,7 @@ class TokenBucket {
 	}
 }
 
-export const reteLimiter = {
+export const rateLimiter = {
 	anonymous: new TokenBucket(20, 10 / 60),
 	authenticated: new TokenBucket(40, 20 / 60),
 	apiKey: new TokenBucket(60, 30 / 60),
