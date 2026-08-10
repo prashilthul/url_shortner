@@ -38,7 +38,8 @@ yarn-error.log*
 
 # vercel
 .vercel
-
+docs/
+STEP_BY_STEP_GUIDE.md
 # typescript
 *.tsbuildinfo
 next-env.d.ts

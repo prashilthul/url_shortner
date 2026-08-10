@@ -1,10 +1,61 @@
-import { UnauthorizedError } from "@/lib/errors";
-import { NextRequest } from "next/server";
+import { clearAuthCookies, setAuthCookies } from "@/lib/auth/cookies";
+import { signAccessToken, signRefreshToken } from "@/lib/auth/jwt";
+import { AppError, UnauthorizedError } from "@/lib/errors";
+import { prisma } from "@/lib/prisma";
+import jwt from "jsonwebtoken";
 
+import { NextRequest, NextResponse } from "next/server";
 export async function POST(request: NextRequest) {
 	try {
 		const refreshCookie = request.cookies.get("refresh")?.value;
 
-        if(!refreshCookie) throw new UnauthorizedError("No refresh token")
-	} catch (error) {}
+		if (!refreshCookie) throw new UnauthorizedError("No refresh token");
+
+		let payload: { sub: string; jti: string };
+		try {
+			payload = jwt.verify(refreshCookie, process.env.JWT_REFRESH_SECRET!) as {
+				sub: string;
+				jti: string;
+			};
+		} catch (error) {
+			clearAuthCookies();
+			throw new UnauthorizedError("Invalid Refresh token");
+		}
+
+		const stored = await prisma.refreshToken.findUnique({
+			where: { tokenHash: payload.jti },
+		});
+
+		if (!stored || stored.revoked || stored.expiresAt < new Date()) {
+			clearAuthCookies();
+			throw new UnauthorizedError("Refresh Token Expired or Revoked");
+		}
+
+		await prisma.refreshToken.update({
+			where: { id: stored.id },
+			data: { revoked: true },
+		});
+
+		const accessToken = signAccessToken(payload.sub);
+		const jti = crypto.randomUUID();
+		const refreshToken = signRefreshToken(payload.sub, jti);
+
+		await prisma.refreshToken.create({
+			data: {
+				userId: payload.sub,
+				tokenHash: jti,
+				expiresAt: new Date(Date.now() + 7 * 8640000),
+			},
+		});
+
+		setAuthCookies(accessToken, refreshToken);
+		return NextResponse.json({ data: { message: "token refreshed" } });
+	} catch (error) {
+		if (error instanceof AppError)
+			return NextResponse.json(
+				{ error: { code: error.code, message: error.message } },
+				{ status: error.statusCode },
+			);
+		throw error;
+	}
 }

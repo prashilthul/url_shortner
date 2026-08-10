@@ -1,19 +1,154 @@
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { hashPassword } from "@/lib/auth/password";
-import { signAccessToken, signRefreshToken } from "@/lib/auth/jwt";
+import { getUserId } from "@/lib/auth/middleware";
 import { AppError, ValidationError } from "@/lib/errors";
-import { setAuthCookies } from "@/lib/auth/cookies";
+import { prisma } from "@/lib/prisma";
+import { rateLimiter } from "@/lib/rate-limiter";
+import { generateShortCode, isValidShortCode } from "@/utils/shortcode";
+import { validateAndNormalizeUrl } from "@/utils/url";
+import { NextRequest, NextResponse } from "next/server";
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
 	try {
-		const { email, password, name } = await request.json();
-		if (!email || !password)
-			throw new ValidationError("Email and Password  required");
+		const userId = await getUserId(request);
+		if (!userId) {
+			return NextResponse.json(
+				{ error: { code: "UNAUTHORIZED", message: "Authentication Required" } },
+				{ status: 401 },
+			);
+		}
 
-		if (password.length < 8)
-			throw new ValidationError("Password must be at least 8 charecters");
+		if (!rateLimiter.linkCreation.consume(userId)) {
+			return NextResponse.json(
+				{ error: { code: "RATE_LIMITED", message: "Too many links created" } },
+				{ status: 429 },
+			);
+		}
 
-		const existing = await prisma.user.findUnique({ where: { email } });
-	} catch {}
+		const { originalUrl, customAlias, expiresAt } = await request.json();
+
+		if (!originalUrl) throw new ValidationError("originalUrl is required");
+		const url = validateAndNormalizeUrl(originalUrl);
+
+		let shortCode = customAlias;
+		if (shortCode) {
+			if (!isValidShortCode(shortCode)) {
+				throw new ValidationError(
+					"Custom alias must be 4-10 alphanumeric characters",
+				);
+			}
+			const existing = await prisma.link.findUnique({ where: { shortCode } });
+
+			if (existing) {
+				return NextResponse.json(
+					{
+						error: { code: "CONFLICT", message: "Custom alias already taken" },
+					},
+					{ status: 409 },
+				);
+			}
+		} else {
+			do {
+				shortCode = generateShortCode();
+			} while (await prisma.link.findUnique({ where: { shortCode } }));
+		}
+
+		const link = await prisma.link.create({
+			data: {
+				userId,
+				shortCode,
+				originalUrl: url,
+				expiresAt: expiresAt ? new Date(expiresAt) : null,
+			},
+		});
+
+		const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+
+		return NextResponse.json(
+			{
+				data: {
+					id: link.id,
+					type: "link",
+					attributes: {
+						shortCode: link.shortCode,
+						shortUrl: `${baseUrl}/${link.shortCode}`,
+						originalUrl: link.originalUrl,
+						clickCount: Number(link.clickCount),
+						isActive: link.isActive,
+						expiresAt: link.expiresAt,
+						createdAt: link.createdAt,
+					},
+				},
+			},
+			{ status: 201 },
+		);
+	} catch (error) {
+		if (error instanceof AppError) {
+			return NextResponse.json(
+				{ error: { code: error.code, message: error.message } },
+				{ status: error.statusCode },
+			);
+		}
+		throw error;
+	}
+}
+
+export async function GET(request: NextRequest) {
+	try {
+		const userId = await getUserId(request);
+		if (!userId)
+			return NextResponse.json(
+				{ error: { code: "UNAUTHORIZED", message: "Authentication required" } },
+				{ status: 401 },
+			);
+
+		const { searchParams } = new URL(request.url);
+		const limit = Math.min(Number(searchParams.get("limit")) || 20, 100);
+		const cursor = searchParams.get("cursor");
+		const search = searchParams.get("search");
+		const where: any = { userId, deletedAt: null };
+		if (search)
+			where.OR = [
+				{ shortCode: { contains: search } },
+				{ originalUrl: { contains: search } },
+			];
+
+		const links = await prisma.link.findMany({
+			where,
+			orderBy: { createdAt: "desc" },
+			take: limit + 1,
+			...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
+		});
+
+		const hasMore = links.length > limit;
+		const data = links.slice(0, limit);
+
+		return NextResponse.json({
+			data: data.map((link) => ({
+				id: link.id,
+				type: "link",
+				attributes: {
+					shortCode: link.shortCode,
+					originalUrl: link.originalUrl,
+					clickCount: Number(link.clickCount),
+					isActive: link.isActive,
+					createdAt: link.createdAt,
+				},
+			})),
+			meta: {
+				total: await prisma.link.count({ where }),
+				nextCursor: hasMore
+					? Buffer.from(
+						JSON.stringify({ id: data[data.length - 1].id }),
+					).toString("base64")
+					: null,
+				hasMore,
+			},
+		});
+	} catch (error) {
+		if (error instanceof AppError)
+			return NextResponse.json(
+				{ error: { code: error.code, message: error.message } },
+				{ status: error.statusCode },
+			);
+		throw error;
+	}
 }
