@@ -16,9 +16,27 @@ export async function POST(request: NextRequest) {
 			);
 		}
 
-		if (!rateLimiter.linkCreation.consume(userId)) {
+		// Tiered Rate Limiting: API Key (60/m) vs User JWT (40/m) vs Link Creation (30 cap)
+		const apiKeyHeader = request.headers.get("x-api-key");
+		if (apiKeyHeader) {
+			if (!rateLimiter.apiKey.consume(`apiKey:${apiKeyHeader}`)) {
+				return NextResponse.json(
+					{ error: { code: "RATE_LIMITED", message: "API key rate limit exceeded (60 req/min)" } },
+					{ status: 429 }
+				);
+			}
+		} else {
+			if (!rateLimiter.authenticated.consume(`user:${userId}`)) {
+				return NextResponse.json(
+					{ error: { code: "RATE_LIMITED", message: "User session rate limit exceeded (40 req/min)" } },
+					{ status: 429 }
+				);
+			}
+		}
+
+		if (!rateLimiter.linkCreation.consume(`creation:${userId}`)) {
 			return NextResponse.json(
-				{ error: { code: "RATE_LIMITED", message: "Too many links created" } },
+				{ error: { code: "RATE_LIMITED", message: "Too many links created recently" } },
 				{ status: 429 },
 			);
 		}
@@ -107,8 +125,8 @@ export async function GET(request: NextRequest) {
 		const where: any = { userId, deletedAt: null };
 		if (search)
 			where.OR = [
-				{ shortCode: { contains: search } },
-				{ originalUrl: { contains: search } },
+				{ shortCode: { contains: search, mode: "insensitive" } },
+				{ originalUrl: { contains: search, mode: "insensitive" } },
 			];
 
 		const links = await prisma.link.findMany({
@@ -135,11 +153,7 @@ export async function GET(request: NextRequest) {
 			})),
 			meta: {
 				total: await prisma.link.count({ where }),
-				nextCursor: hasMore
-					? Buffer.from(
-						JSON.stringify({ id: data[data.length - 1].id }),
-					).toString("base64")
-					: null,
+				nextCursor: hasMore ? data[data.length - 1].id : null,
 				hasMore,
 			},
 		});

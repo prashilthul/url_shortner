@@ -1,7 +1,7 @@
 import { setAuthCookies } from "@/lib/auth/cookies";
 import { signAccessToken, signRefreshToken } from "@/lib/auth/jwt";
 import { verifyPassword } from "@/lib/auth/password";
-import { AppError, RateLimitError, UnauthorizedError } from "@/lib/errors";
+import { AppError, RateLimitError, UnauthorizedError, ValidationError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
 import { getRateLimiterKey, rateLimiter } from "@/lib/rate-limiter";
 import { NextRequest, NextResponse } from "next/server";
@@ -14,10 +14,20 @@ export async function POST(request: NextRequest) {
 		}
 
 		const { email, password } = await request.json();
-		const user = await prisma.user.findUnique({ where: { email } });
+
+		if (!email || !password) {
+			throw new ValidationError("Email and Password are required");
+		}
+
+		const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+		if (!emailRegex.test(email.trim())) {
+			throw new ValidationError("Please enter a valid email address (e.g. name@example.com)");
+		}
+
+		const user = await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } });
 
 		if (!user || !(await verifyPassword(password, user.passwordHash))) {
-			throw new UnauthorizedError("Invalid Credentials");
+			throw new UnauthorizedError("Invalid email or password");
 		}
 
 		const accessToken = signAccessToken(user.id);
@@ -32,7 +42,7 @@ export async function POST(request: NextRequest) {
 			},
 		});
 
-		setAuthCookies(accessToken, refreshToken);
+		await setAuthCookies(accessToken, refreshToken);
 
 		return NextResponse.json({
 			data: {
@@ -41,13 +51,22 @@ export async function POST(request: NextRequest) {
 				attributes: { email: user.email, name: user.name },
 			},
 		});
-	} catch (error) {
+	} catch (error: any) {
 		if (error instanceof AppError) {
 			return NextResponse.json(
 				{ error: { code: error.code, message: error.message } },
-				{ status: error.statusCode },
+				{ status: error.statusCode }
 			);
 		}
-		throw error;
+
+		console.error("Login Error:", error);
+		const message = error.code === "ECONNREFUSED"
+			? "Database connection refused. Ensure PostgreSQL is running."
+			: error.message || "An unexpected error occurred";
+
+		return NextResponse.json(
+			{ error: { code: "INTERNAL_ERROR", message } },
+			{ status: 500 }
+		);
 	}
 }

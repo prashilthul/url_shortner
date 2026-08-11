@@ -5,13 +5,9 @@ export function generateApiKey(): {
 	hash: string;
 	prefix: string;
 } {
-	const raw = crypto
-		.randomBytes(16)
-		.toString("base64url")
-		.replace(/[^a-zA-Z0-9]/g, "")
-		.slice(0, 22);
-	const key = `shortn_${raw}`;
-	const hash = crypto.createHash("sha256").update(key).digest("hex");
-	const prefix = key.slice(0, 12);
-	return { raw: key, hash, prefix };
+	const randomBytes = crypto.randomBytes(16).toString("hex");
+	const raw = `tp_${randomBytes}`;
+	const prefix = raw.slice(0, 8);
+	const hash = crypto.createHash("sha256").update(raw).digest("hex");
+	return { raw, hash, prefix };
 }

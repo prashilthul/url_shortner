@@ -41,7 +41,17 @@ export async function GET(request: NextRequest) {
 			},
 		});
 
-		const thirtyDaysAgo = new Date();
+		// Build continuous 30-day date range array
+		const timeSeriesMap = new Map<string, number>();
+		const now = new Date();
+		for (let i = 29; i >= 0; i--) {
+			const d = new Date(now);
+			d.setDate(d.getDate() - i);
+			const dateStr = d.toISOString().split("T")[0];
+			timeSeriesMap.set(dateStr, 0);
+		}
+
+		const thirtyDaysAgo = new Date(now);
 		thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
 		const recentClicks = await prisma.click.findMany({
@@ -51,18 +61,17 @@ export async function GET(request: NextRequest) {
 			},
 			select: {
 				timestamp: true,
-				country: true,
 			},
-			orderBy: { timestamp: "asc" },
 		});
 
-		const clicksByDate: Record<string, number> = {};
 		recentClicks.forEach((click) => {
 			const dateStr = click.timestamp.toISOString().split("T")[0];
-			clicksByDate[dateStr] = (clicksByDate[dateStr] || 0) + 1;
+			if (timeSeriesMap.has(dateStr)) {
+				timeSeriesMap.set(dateStr, (timeSeriesMap.get(dateStr) || 0) + 1);
+			}
 		});
 
-		const timeSeries = Object.entries(clicksByDate).map(([date, clicks]) => ({
+		const timeline = Array.from(timeSeriesMap.entries()).map(([date, clicks]) => ({
 			date,
 			clicks,
 		}));
@@ -73,12 +82,13 @@ export async function GET(request: NextRequest) {
 					totalLinks,
 					activeLinks,
 					totalClicks,
+					avgClicksPerLink: totalLinks > 0 ? (totalClicks / totalLinks).toFixed(1) : "0.0",
 				},
 				topLinks: topLinks.map((link) => ({
 					...link,
 					clickCount: Number(link.clickCount),
 				})),
-				timeSeries,
+				timeline,
 			},
 		});
 	} catch (error) {

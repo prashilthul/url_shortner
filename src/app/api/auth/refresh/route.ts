@@ -3,8 +3,8 @@ import { signAccessToken, signRefreshToken } from "@/lib/auth/jwt";
 import { AppError, UnauthorizedError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
 import jwt from "jsonwebtoken";
-
 import { NextRequest, NextResponse } from "next/server";
+
 export async function POST(request: NextRequest) {
 	try {
 		const refreshCookie = request.cookies.get("refresh")?.value;
@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
 				jti: string;
 			};
 		} catch (error) {
-			clearAuthCookies();
+			await clearAuthCookies();
 			throw new UnauthorizedError("Invalid Refresh token");
 		}
 
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
 		});
 
 		if (!stored || stored.revoked || stored.expiresAt < new Date()) {
-			clearAuthCookies();
+			await clearAuthCookies();
 			throw new UnauthorizedError("Refresh Token Expired or Revoked");
 		}
 
@@ -40,22 +40,24 @@ export async function POST(request: NextRequest) {
 		const jti = crypto.randomUUID();
 		const refreshToken = signRefreshToken(payload.sub, jti);
 
+		const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 		await prisma.refreshToken.create({
 			data: {
 				userId: payload.sub,
 				tokenHash: jti,
-				expiresAt: new Date(Date.now() + 7 * 8640000),
+				expiresAt: new Date(Date.now() + SEVEN_DAYS_MS),
 			},
 		});
 
-		setAuthCookies(accessToken, refreshToken);
+		await setAuthCookies(accessToken, refreshToken);
 		return NextResponse.json({ data: { message: "token refreshed" } });
 	} catch (error) {
-		if (error instanceof AppError)
+		if (error instanceof AppError) {
 			return NextResponse.json(
 				{ error: { code: error.code, message: error.message } },
-				{ status: error.statusCode },
+				{ status: error.statusCode }
 			);
+		}
 		throw error;
 	}
 }

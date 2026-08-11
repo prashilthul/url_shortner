@@ -44,6 +44,7 @@ class TokenBucket {
 }
 
 export const rateLimiter = {
+	auth: new TokenBucket(10, 5 / 60), // 10 attempts max, 5 per min refill
 	anonymous: new TokenBucket(20, 10 / 60),
 	authenticated: new TokenBucket(40, 20 / 60),
 	apiKey: new TokenBucket(60, 30 / 60),
@@ -55,8 +56,13 @@ export function getRateLimiterKey(
 	userId?: string,
 	apiKey?: string,
 ): string {
-	if (apiKey) return `apiKey: ${apiKey}`;
-	if (userId) return `user: ${userId}`;
+	if (apiKey) return `apiKey:${apiKey}`;
+	if (userId) return `user:${userId}`;
 
-	return `ip: ${request.headers.get("x-forward-for") || request.ip || "unknown"}`; //check
+	const ip =
+		request.headers.get("x-forwarded-for")?.split(",")[0] ||
+		request.headers.get("x-real-ip") ||
+		"unknown";
+
+	return `ip:${ip.trim()}`;
 }

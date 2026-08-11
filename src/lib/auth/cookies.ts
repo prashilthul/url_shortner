@@ -1,36 +1,49 @@
 import { cookies } from "next/headers";
 
-const ACCESS_MAX_AGE = 15 * 60;
-const REFRESH_MAX_AGE = 7 * 24 * 60 * 60;
+const ACCESS_MAX_AGE = 15 * 60; // 15 minutes
+const REFRESH_MAX_AGE = 7 * 24 * 60 * 60; // 7 days
 
 export async function setAuthCookies(
 	accessToken: string,
 	refreshToken: string,
 ) {
 	const cookieStore = await cookies();
+	const isProd = process.env.NODE_ENV === "production";
+
 	cookieStore.set("token", accessToken, {
 		httpOnly: true,
-		secure: true,
+		secure: isProd,
 		sameSite: "lax",
 		path: "/",
 		maxAge: ACCESS_MAX_AGE,
+	});
+
+	cookieStore.set("refresh", refreshToken, {
+		httpOnly: true,
+		secure: isProd,
+		sameSite: "lax",
+		path: "/",
+		maxAge: REFRESH_MAX_AGE,
 	});
 }
 
 export async function clearAuthCookies() {
 	const cookieStore = await cookies();
+	const isProd = process.env.NODE_ENV === "production";
+
 	cookieStore.set("token", "", {
-		httpOnly: true, // browser cant read ts no xss
-		secure: true, // will only be sent oven https no one can sniff ts
-		sameSite: "lax", // Cookie is not sent when a user clicks a link from another site ,no csrf
-		path: "/",//will be sent to all thje routes in the webstie on every request
+		httpOnly: true,
+		secure: isProd,
+		sameSite: "lax",
+		path: "/",
 		maxAge: 0,
 	});
+
 	cookieStore.set("refresh", "", {
 		httpOnly: true,
-		secure: true,
+		secure: isProd,
 		sameSite: "lax",
-		path: "/api/auth",
+		path: "/",
 		maxAge: 0,
 	});
 }

@@ -16,10 +16,11 @@
 # testing
 /coverage
 
+DEPLOYMENT.md
 # next.js
 /.next/
 /out/
-
+frontend-styles.md
 # production
 /build
 
