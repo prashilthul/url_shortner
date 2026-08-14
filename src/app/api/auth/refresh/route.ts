@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
 				sub: string;
 				jti: string;
 			};
-		} catch (error) {
+		} catch {
 			await clearAuthCookies();
 			throw new UnauthorizedError("Invalid Refresh token");
 		}
