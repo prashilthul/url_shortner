@@ -1,7 +1,10 @@
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { withTiming } from "@/lib/metrics";
 
-export async function GET() {
+export const GET = withTiming("/api/health", handleGET);
+
+async function handleGET() {
 	const start = Date.now();
 	try {
 		await prisma.$queryRaw`SELECT 1`;

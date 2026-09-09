@@ -2,8 +2,11 @@ import { getUserId } from "@/lib/auth/middleware";
 import { AppError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
+import { withTiming } from "@/lib/metrics";
 
-export async function GET(request: NextRequest) {
+export const GET = withTiming("/api/analytics/overview", handleGET);
+
+async function handleGET(request: NextRequest) {
 	try {
 		const userId = await getUserId(request);
 		if (!userId) {

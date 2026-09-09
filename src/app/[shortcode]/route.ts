@@ -1,5 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
+import { withRedirectTiming } from "@/lib/metrics";
+
+export const GET = withRedirectTiming(handleGET);
 
 function renderErrorHtml(title: string, message: string, code: number) {
 	const html = `<!DOCTYPE html>
@@ -88,7 +91,7 @@ function isBotUserAgent(ua?: string): boolean {
 	return botRegex.test(ua);
 }
 
-export async function GET(
+async function handleGET(
 	request: NextRequest,
 	{ params }: { params: Promise<{ shortcode: string }> }
 ) {

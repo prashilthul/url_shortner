@@ -24,6 +24,18 @@ It is a single Next.js application — pages, API routes, and the redirect handl
 | API keys | `tp_`-prefixed secrets, SHA-256 hashed at rest |
 | Styling | Tailwind CSS v4 |
 
+## Performance & Monitoring
+
+Real-time metrics from production monitoring:
+
+| Metric | Value |
+|---|---|
+| Throughput | 0.0667 req/s |
+| p95 Latency | 92.5 ms |
+| Redirect p95 | 87.2 ms |
+
+![Latency & Traffic](1.png)
+
 ## Requirements
 
 - Node.js 20+

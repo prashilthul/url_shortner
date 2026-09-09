@@ -5,8 +5,12 @@ import { rateLimiter } from "@/lib/rate-limiter";
 import { generateShortCode, isValidShortCode } from "@/utils/shortcode";
 import { validateAndNormalizeUrl } from "@/utils/url";
 import { NextRequest, NextResponse } from "next/server";
+import { withTiming } from "@/lib/metrics";
 
-export async function POST(request: NextRequest) {
+export const POST = withTiming("/api/links", handlePOST);
+export const GET = withTiming("/api/links", handleGET);
+
+async function handlePOST(request: NextRequest) {
 	try {
 		const userId = await getUserId(request);
 		if (!userId) {
@@ -109,7 +113,7 @@ export async function POST(request: NextRequest) {
 	}
 }
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
 	try {
 		const userId = await getUserId(request);
 		if (!userId)

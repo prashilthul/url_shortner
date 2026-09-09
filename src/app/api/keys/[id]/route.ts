@@ -2,8 +2,11 @@ import { getUserId } from "@/lib/auth/middleware";
 import { AppError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
+import { withTiming } from "@/lib/metrics";
 
-export async function DELETE(
+export const DELETE = withTiming("/api/keys/:id", handleDELETE);
+
+async function handleDELETE(
 	request: NextRequest,
 	{ params }: { params: Promise<{ id: string }> }
 ) {

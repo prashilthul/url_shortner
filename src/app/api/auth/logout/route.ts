@@ -1,9 +1,12 @@
 import { clearAuthCookies } from "@/lib/auth/cookies";
+import { withTiming } from "@/lib/metrics";
+
+export const POST = withTiming("/api/auth/logout", handlePOST);
 import { prisma } from "@/lib/prisma";
 import jwt from "jsonwebtoken";
 import { NextRequest, NextResponse } from "next/server";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
 	try {
 		const refreshCookie = request.cookies.get("refresh")?.value;
 		if (refreshCookie) {

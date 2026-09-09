@@ -3,8 +3,12 @@ import { AppError, ValidationError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { withTiming } from "@/lib/metrics";
 
-export async function GET(request: NextRequest) {
+export const GET = withTiming("/api/keys", handleGET);
+export const POST = withTiming("/api/keys", handlePOST);
+
+async function handleGET(request: NextRequest) {
 	try {
 		const userId = await getUserId(request);
 		if (!userId) {
@@ -38,7 +42,7 @@ export async function GET(request: NextRequest) {
 	}
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
 	try {
 		const userId = await getUserId(request);
 		if (!userId) {

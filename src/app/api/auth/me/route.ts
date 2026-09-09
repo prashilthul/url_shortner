@@ -1,11 +1,14 @@
 import { getUserId } from "@/lib/auth/middleware";
+import { withTiming } from "@/lib/metrics";
+
+export const GET = withTiming("/api/auth/me", handleGET);
 import { setAuthCookies, clearAuthCookies } from "@/lib/auth/cookies";
 import { signAccessToken, signRefreshToken } from "@/lib/auth/jwt";
 import { prisma } from "@/lib/prisma";
 import jwt from "jsonwebtoken";
 import { NextRequest, NextResponse } from "next/server";
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
 	try {
 		let userId = await getUserId(request);
 

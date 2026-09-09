@@ -1,4 +1,7 @@
 import { NextResponse, NextRequest } from "next/server";
+import { withTiming } from "@/lib/metrics";
+
+export const POST = withTiming("/api/auth/register", handlePOST);
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/auth/password";
 import { signAccessToken, signRefreshToken } from "@/lib/auth/jwt";
@@ -6,7 +9,7 @@ import { AppError, ValidationError } from "@/lib/errors";
 import { setAuthCookies } from "@/lib/auth/cookies";
 import { rateLimiter } from "@/lib/rate-limiter";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
 	try {
 		const ip = request.headers.get("x-forwarded-for")?.split(",")[0] || request.headers.get("x-real-ip") || "anonymous";
 		if (!rateLimiter.auth.consume(ip)) {
